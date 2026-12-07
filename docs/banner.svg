@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" font-family="Impact,'Arial Narrow',sans-serif">
+<rect width="1200" height="300" fill="#f3e9d2"/>
+<text x="60" y="190" font-size="170" fill="#1b1b1b">BYTE DIET</text>
+<g transform="rotate(-4 330 245)"><rect x="70" y="215" width="520" height="56" fill="#e8432e"/>
+<text x="330" y="256" font-size="34" fill="#fffaf0" text-anchor="middle">THE GAME THAT DELETES ITSELF</text></g>
+<rect x="830" y="70" width="110" height="118" rx="14" fill="#7cc6a0" stroke="#1b1b1b" stroke-width="6"/>
+<text x="885" y="143" font-size="44" font-family="monospace" font-weight="bold" fill="#1b1b1b" text-anchor="middle">&lt;/&gt;</text>
+<rect x="790" y="200" width="190" height="60" rx="10" fill="#fffaf0" stroke="#1b1b1b" stroke-width="6"/>
+<text x="885" y="243" font-size="34" font-family="monospace" font-weight="bold" fill="#1b1b1b" text-anchor="middle">10 KB</text>
+<text x="1110" y="140" font-size="64" fill="#e8432e" text-anchor="end" transform="rotate(8 1080 120)">-608</text>
+</svg>
