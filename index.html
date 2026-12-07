@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Byte Diet - the game that deletes itself</title>
+<style id="css">
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#07090d;color:#d8ffe4;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace;display:flex;flex-direction:column;align-items:center;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+h1{margin:18px 0 2px;font-size:28px;letter-spacing:4px;color:#39ff88;text-shadow:0 0 12px #39ff8866}
+.sub{color:#7a8f86;margin-bottom:12px;text-align:center;padding:0 10px}
+main{display:grid;grid-template-columns:minmax(0,800px) 300px;gap:14px;width:100%;max-width:1120px;padding:0 12px}
+canvas{width:100%;border:1px solid #1d3a2a;border-radius:10px;background:#0b0f14;box-shadow:0 0 30px #39ff8818;display:block}
+#hud{display:flex;justify-content:space-between;margin-top:8px;font-size:13px}
+#bytes{color:#39ff88;font-weight:bold}
+aside{border:1px solid #1d3a2a;border-radius:10px;background:#0b0f14;padding:8px;height:420px;overflow:hidden;display:flex;flex-direction:column}
+aside b{color:#39ff88;font-size:12px;margin-bottom:4px}
+#src{margin:0;font-size:9px;line-height:1.25;color:#5f8f74;overflow:hidden;white-space:pre-wrap;word-break:break-all;flex:1}
+.gone{color:#ff4d6d;text-decoration:line-through;opacity:.8;transition:opacity 1.2s}
+#log{margin:10px 0 18px;color:#ff4d6d;min-height:20px;text-align:center}
+footer{color:#4a5d54;font-size:12px;margin-bottom:16px;text-align:center}
+@media(max-width:900px){main{grid-template-columns:1fr}aside{height:180px}}
+</style>
+</head>
+<body>
+<h1>BYTE DIET</h1>
+<div class="sub">You are a tiny web page. The web is bloated. Every hit deletes a piece of this game's real source code.</div>
+<main>
+<div>
+<canvas id="c" width="800" height="320"></canvas>
+<div id="hud"><span>SIZE <span id="bytes">0</span> bytes</span><span id="score">0 m</span><span id="best">best 0 m</span></div>
+</div>
+<aside><b>// live source of this page</b><pre id="src"></pre></aside>
+</main>
+<div id="log"></div>
+<footer>ONE BUTTON: Space / Enter / click / tap &middot; 100% offline &middot; single file under 100 KB</footer>
+<script>
+"use strict";
+const C = document.getElementById("c"), X = C.getContext("2d");
+const W = 800, H = 320, G = 270; // canvas size, ground line
+const $ = id => document.getElementById(id);
+
+// ---- palette (can be deleted!) ----
+let P = { bg: "#0b0f14", fg: "#d8ffe4", acc: "#39ff88", bad: "#ff4d6d", dim: "#1d3a2a", warn: "#ffd166" };
+
+// ---- deletable modules. Their source is shown in the side panel, and removed for real on a hit ----
+const M = {
+  audio: function audio(f, d, type) {
+    // tiny synth: no mp3 files, just an oscillator
+    try {
+      const a = audio.ctx || (audio.ctx = new (window.AudioContext || window.webkitAudioContext)());
+      const o = a.createOscillator(), g = a.createGain();
+      o.type = type || "square"; o.frequency.value = f;
+      o.frequency.exponentialRampToValueAtTime(f * 0.5, a.currentTime + d);
+      g.gain.setValueAtTime(0.06, a.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + d);
+      o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + d);
+    } catch (e) {}
+  },
+  particles: function particles(x, y, n, col) {
+    // bits flying out: 0s and 1s
+    for (let i = 0; i < n; i++) S.parts.push({ x, y, vx: (Math.random() - .5) * 7, vy: -Math.random() * 6, t: 40, c: col, ch: Math.random() < .5 ? "0" : "1" });
+  },
+  parallax: function parallax() {
+    // scrolling skyline of giant bloated websites
+    X.fillStyle = P.dim;
+    for (let i = 0; i < 14; i++) {
+      const w = 50, x = ((i * 70 - S.dist * 0.3) % 980 + 980) % 980 - 90, h = 40 + (i * 53 % 110);
+      X.fillRect(x, G - h, w, h);
+      X.fillStyle = P.bg; for (let k = 8; k < h - 6; k += 14) X.fillRect(x + 8, G - h + k, 34, 4);
+      X.fillStyle = P.dim;
+    }
+  },
+  colors: function colors() {
+    // neon palette. Lose this and the world turns gray
+    return { bg: "#0b0f14", fg: "#d8ffe4", acc: "#39ff88", bad: "#ff4d6d", dim: "#1d3a2a", warn: "#ffd166" };
+  },
+  stylesheet: function stylesheet() {
+    // the <style> tag at the top of this page
+    return document.getElementById("css");
+  },
+  doublejump: function doublejump() {
+    // lets you jump once more in mid air
+    return S.air < 1;
+  }
+};
+const ORDER = ["audio", "particles", "parallax", "doublejump", "colors", "stylesheet"];
+
+// ---- the page measures itself (before we print the source panel) ----
+const START = new Blob([document.documentElement.outerHTML]).size;
+let size = START;
+
+// ---- side panel: real source of each module ----
+const srcEl = $("src"), spans = {};
+for (const k of ORDER) {
+  const s = document.createElement("span");
+  s.textContent = "M." + k + " = " + M[k].toString() + "\n\n";
+  spans[k] = s; srcEl.appendChild(s);
+}
+
+const BLOAT = ["node_modules", "jQuery 1.4", "4K hero.png", "tracker.js", "cookie banner", "autoplay.mp4", "polyfills", "web font x9", "popup.js", "analytics", "carousel", "chat widget"];
+let best = +(localStorage.getItem("bytediet") || 0);
+$("best").textContent = "best " + best + " m";
+
+let S;
+function reset() {
+  S = { mode: "title", y: G - 26, vy: 0, air: 0, dist: 0, speed: 5, obs: [], parts: [], next: 60, inv: 0, shake: 0, t: 0, lost: [], deadAt: 0 };
+}
+reset();
+
+function say(t) { const l = $("log"); l.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => l.textContent = "", 2600); }
+
+function del(k) {
+  // delete a module for real: remove function, strike its source, shrink the size counter
+  const bytes = new Blob([M[k].toString()]).size;
+  if (k === "colors") P = { bg: "#111", fg: "#bbb", acc: "#999", bad: "#777", dim: "#222", warn: "#aaa" };
+  if (k === "stylesheet") { const css = M.stylesheet(); size -= new Blob([css.outerHTML]).size; css.remove(); }
+  delete M[k];
+  size -= bytes;
+  spans[k].className = "gone";
+  setTimeout(() => spans[k].remove(), 1400);
+  S.lost.push(k);
+  say("rm -f " + k + ".js   (-" + bytes + " bytes)");
+}
+
+function press() {
+  if (S.mode === "title") { S.mode = "play"; M.audio && M.audio(440, .15); return; }
+  if (S.mode === "dead") { if (S.t - S.deadAt > 50) location.reload(); return; }
+  const ground = S.y >= G - 26;
+  if (ground || (M.doublejump && M.doublejump())) {
+    if (!ground) S.air++;
+    S.vy = -11.5;
+    M.audio && M.audio(ground ? 520 : 780, .12);
+    M.particles && M.particles(100, S.y + 26, 6, P.acc);
+  }
+}
+addEventListener("keydown", e => { if (e.code === "Space" || e.code === "Enter") { e.preventDefault(); if (!e.repeat) press(); } });
+addEventListener("pointerdown", e => { e.preventDefault(); press(); });
+
+function hit(o) {
+  S.inv = 70; S.shake = 14;
+  M.particles && M.particles(100, S.y + 13, 24, P.bad);
+  M.audio && M.audio(120, .35, "sawtooth");
+  const k = ORDER.find(n => M[n]);
+  if (k) del(k);
+  else {
+    S.mode = "dead"; S.deadAt = S.t;
+    const m = Math.floor(S.dist / 10);
+    if (m > best) { best = m; localStorage.setItem("bytediet", m); }
+    size = 0; say("Fatal: " + o.label + " ate the last byte.");
+  }
+}
+
+function step() {
+  S.t++;
+  if (S.mode === "play") {
+    S.speed = 5 + S.dist / 1800;
+    S.dist += S.speed;
+    S.vy += 0.6; S.y += S.vy;
+    if (S.y >= G - 26) { S.y = G - 26; S.vy = 0; S.air = 0; }
+    if (--S.next <= 0) {
+      const label = BLOAT[Math.random() * BLOAT.length | 0];
+      const tall = Math.random() < .3;
+      X.font = "bold 12px monospace";
+      S.obs.push({ x: W + 10, w: Math.max(40, X.measureText(label).width + 14), h: tall ? 62 : 32, label, fly: !tall && Math.random() < .2 && S.dist > 1500 });
+      S.next = 45 + Math.random() * 60 - Math.min(25, S.dist / 600);
+    }
+    for (const o of S.obs) {
+      o.x -= S.speed;
+      const top = o.fly ? G - 92 : G - o.h, bot = o.fly ? G - 60 : G;
+      if (!S.inv && o.x < 112 && o.x + o.w > 88 && S.y + 26 > top && S.y < bot) { o.dead = 1; hit(o); }
+    }
+    S.obs = S.obs.filter(o => o.x + o.w > -10 && !o.dead);
+    if (S.inv) S.inv--;
+  }
+  for (const p of S.parts) { p.x += p.vx; p.y += p.vy; p.vy += .3; p.t--; }
+  S.parts = S.parts.filter(p => p.t > 0);
+  if (S.shake) S.shake--;
+  draw();
+  $("bytes").textContent = size.toLocaleString("en-US");
+  $("score").textContent = Math.floor(S.dist / 10) + " m";
+  requestAnimationFrame(step);
+}
+
+function draw() {
+  X.save();
+  if (S.shake) X.translate((Math.random() - .5) * S.shake, (Math.random() - .5) * S.shake);
+  X.fillStyle = P.bg; X.fillRect(-20, -20, W + 40, H + 40);
+  M.parallax && M.parallax();
+  X.fillStyle = P.acc; X.fillRect(0, G, W, 2);
+  X.fillStyle = P.dim; for (let x = -(S.dist % 40); x < W; x += 40) X.fillRect(x, G + 10, 20, 2);
+  // obstacles
+  X.font = "bold 12px monospace"; X.textAlign = "center";
+  for (const o of S.obs) {
+    const top = o.fly ? G - 92 : G - o.h, h = o.fly ? 32 : o.h;
+    X.fillStyle = P.bad; X.fillRect(o.x, top, o.w, h);
+    X.fillStyle = P.bg; X.fillText(o.label, o.x + o.w / 2, top + h / 2 + 4);
+  }
+  // player: a tiny </> page
+  if (!(S.inv && S.t % 8 < 4) && S.mode !== "dead") {
+    X.fillStyle = P.acc; X.fillRect(88, S.y, 24, 26);
+    X.fillStyle = P.bg; X.font = "bold 11px monospace"; X.fillText("</>", 100, S.y + 17);
+  }
+  for (const p of S.parts) { X.fillStyle = p.c; X.font = "10px monospace"; X.fillText(p.ch, p.x, p.y); }
+  // text screens
+  X.fillStyle = P.fg; X.textAlign = "center";
+  if (S.mode === "title") {
+    X.font = "bold 26px monospace"; X.fillText("PRESS ANYTHING TO JUMP", W / 2, 110);
+    X.font = "14px monospace"; X.fillStyle = P.warn;
+    X.fillText("dodge the bloat. every hit deletes part of this game.", W / 2, 140);
+    X.fillText("sound, effects, skyline, double jump, colors, CSS... then you.", W / 2, 162);
+  }
+  if (S.mode === "dead") {
+    X.font = "bold 30px monospace"; X.fillStyle = P.bad; X.fillText("0 BYTES LEFT", W / 2, 105);
+    X.font = "15px monospace"; X.fillStyle = P.fg;
+    X.fillText("you survived " + Math.floor(S.dist / 10) + " m of the modern web", W / 2, 135);
+    X.fillText("deleted: " + S.lost.join(", "), W / 2, 158);
+    if (S.t - S.deadAt > 50) X.fillText("press to reinstall yourself", W / 2, 195);
+  }
+  X.restore();
+}
+requestAnimationFrame(step);
+</script>
+</body>
+</html>
